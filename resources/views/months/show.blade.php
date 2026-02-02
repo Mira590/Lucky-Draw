@@ -53,57 +53,102 @@
 const canvas = document.getElementById('wheelCanvas');
 const ctx = canvas.getContext('2d');
 
+const cx = 200;
+const cy = 200;
+const radius = 190;
+
 let spinning = false;
 let angle = 0;
 let spinSpeed = 0;
 let centerText = '';
-let firstSpin = true;
 
-// wheel look
-const colors = ['#042a63', 'white', '#000'];
+const colors = ['#042a63', '#ffffff', '#000000'];
 const segments = 12;
 const arc = 2 * Math.PI / segments;
 
-/* ================= DRAW ================= */
+/* ================== PERSISTENCE ================== */
+const monthId = {{ $month->id }};
+const storageKeyIndex = `spin_month_${monthId}_index`;
+const storageKeyRows  = `spin_month_${monthId}_rows`;
+
+let winnersList = [];
+let currentIndex = parseInt(localStorage.getItem(storageKeyIndex)) || 0;
+let isAnimating = false;
+
+/* ================= DRAW REAL WHEEL ================= */
 function drawWheel() {
+
+    // shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.3)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 3;
+
     for (let i = 0; i < segments; i++) {
         ctx.beginPath();
-        ctx.moveTo(200,200);
+        ctx.moveTo(cx, cy);
         ctx.arc(
-            200,200,200,
+            cx,
+            cy,
+            radius,
             angle + i * arc,
             angle + (i + 1) * arc
         );
+        ctx.closePath();
         ctx.fillStyle = colors[i % colors.length];
         ctx.fill();
+
+        ctx.strokeStyle = '#ccc';
+        ctx.lineWidth = 2;
+        ctx.stroke();
     }
 
-    // pointer
-    ctx.fillStyle = '#fff';
+    ctx.restore();
+
+    // outer ring
     ctx.beginPath();
-    ctx.moveTo(200,10);
-    ctx.lineTo(190,40);
-    ctx.lineTo(210,40);
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#111';
+    ctx.stroke();
+
+    // center hub
+    ctx.beginPath();
+    ctx.arc(cx, cy, 35, 0, Math.PI * 2);
+    ctx.fillStyle = '#666';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#222';
+    ctx.stroke();
+
+    // pointer
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath();
+    ctx.moveTo(cx, 5);
+    ctx.lineTo(cx - 15, 45);
+    ctx.lineTo(cx + 15, 45);
+    ctx.closePath();
     ctx.fill();
 
-    // winner name
+    // winner overlay
     if (centerText) {
         ctx.beginPath();
-        ctx.arc(200,200,75,0,Math.PI*2);
-        ctx.fillStyle = 'rgba(0,0,0,.75)';
+        ctx.arc(cx, cy, 80, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
         ctx.fill();
 
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 22px Arial';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(centerText,200,200);
+        ctx.fillText(centerText, cx, cy);
     }
 }
 
-/* ================= ANIMATE ================= */
+/* ================= ANIMATION LOOP ================= */
 function animate() {
-    ctx.clearRect(0,0,400,400);
+    ctx.clearRect(0, 0, 400, 400);
 
     if (spinning) {
         angle += spinSpeed;
@@ -117,6 +162,12 @@ function animate() {
 async function fetchWinners() {
     const res = await fetch('/spin/{{ $month->id }}');
     const data = await res.json();
+
+    if (data.error) {
+        alert(data.error);
+        return [];
+    }
+
     return data.map(w => ({
         position: w.position,
         name: w.participant.name,
@@ -124,27 +175,32 @@ async function fetchWinners() {
     }));
 }
 
-/* ================= MANUAL SPIN LOGIC ================= */
-let winnersList = [];
-let currentIndex = 0;
-let isAnimating = false;
+/* ================= RESTORE ON LOAD ================= */
+window.addEventListener('load', () => {
+    const savedRows = localStorage.getItem(storageKeyRows);
+    if (savedRows) {
+        document.getElementById('winners').innerHTML = savedRows;
+    }
+});
 
+/* ================= MANUAL SPIN ================= */
 document.getElementById('spinBtn').onclick = async () => {
 
-    // Fetch winners only on first click
     if (winnersList.length === 0) {
         winnersList = await fetchWinners();
-        if (winnersList.length === 0) return;
     }
 
-    // Stop if all winners shown or animation is running
-    if (currentIndex >= winnersList.length || isAnimating) return;
+    // ✅ Finished condition
+    if (currentIndex >= winnersList.length) {
+        alert('This month already spun');
+        return;
+    }
 
+    if (isAnimating) return;
     isAnimating = true;
 
     const w = winnersList[currentIndex];
 
-    // Timing rules: first winner = 5s, others = 1s
     const duration = currentIndex === 0 ? 5000 : 1000;
     spinSpeed = currentIndex === 0 ? 0.25 : 0.55;
     spinning = true;
@@ -161,7 +217,8 @@ document.getElementById('spinBtn').onclick = async () => {
 
         const prize = currentIndex === 0 ? 'iPhone 17 Pro' : 'NOKIA';
 
-        document.getElementById('winners').innerHTML += `
+        const tbody = document.getElementById('winners');
+        tbody.innerHTML += `
             <tr>
                 <td>${w.position}</td>
                 <td><strong>${w.name}</strong></td>
@@ -170,11 +227,15 @@ document.getElementById('spinBtn').onclick = async () => {
             </tr>
         `;
 
+        // ✅ SAVE PROGRESS
+        localStorage.setItem(storageKeyRows, tbody.innerHTML);
+        localStorage.setItem(storageKeyIndex, currentIndex + 1);
+
         setTimeout(() => {
             centerText = '';
             currentIndex++;
             isAnimating = false;
-        }, 1000);
+        }, 800);
 
     }, duration);
 };
@@ -200,4 +261,5 @@ document.addEventListener('fullscreenchange', () => {
 
 animate();
 </script>
+
 @endsection
