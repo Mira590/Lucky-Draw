@@ -174,7 +174,7 @@ document.getElementById('spinBtn').onclick = async () => {
 
         confetti({ particleCount: 250, spread: 120 });
 
-        const prize = currentIndex === 0 ? 'iPhone 17 Pro' : 'NOKIA';
+        const prize = currentIndex === 0 ? 'iPhone 17 ProMax' : 'NOKIA';
 
         const tbody = document.getElementById('winners');
         tbody.innerHTML += `
@@ -190,7 +190,7 @@ document.getElementById('spinBtn').onclick = async () => {
         localStorage.setItem(storageKeyIndex, ++currentIndex);
         isAnimating = false;
 
-    }, currentIndex === 0 ? 15000 : 5000);
+    }, currentIndex === 0 ? 60000 : 10000);
 };
 
 /* ================= FULLSCREEN ================= */
