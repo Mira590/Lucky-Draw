@@ -1,4 +1,4 @@
-@extends('layouts.app') 
+@extends('layouts.app')
 
 @section('content')
 <h3>{{ $month->name }}</h3>
@@ -15,13 +15,19 @@
             </form>
             <p class="mt-2">Total Participants: <b>{{ $month->participants_count }}</b></p>
         </div>
-        <img src="{{ asset('logo.JPG') }}" alt="Image" class="img-fluid" style="width:800px; height:400px;" >
+        <img src="{{ asset('logo.JPG') }}" class="img-fluid" style="width:800px;height:400px;">
     </div>
-    
+
     <div class="col-md-6">
         <div class="card p-3 text-center">
             <h5>AziPay Lucky Draw</h5>
-            <canvas id="wheelCanvas" width="400" height="400" style="margin:20px auto; display:block;"></canvas>
+
+            <p id="shuffleMsg" style="display:none;color:#0d6efd;font-weight:600;">
+                Please wait, we are shuffling the customers...
+            </p>
+
+            <canvas id="wheelCanvas" width="400" height="400" style="margin:20px auto;display:block;"></canvas>
+
             <div class="mt-2">
                 <button id="spinBtn" class="btn btn-danger">Spin</button>
                 <button id="fullscreenBtn" class="btn btn-dark">Full Screen</button>
@@ -53,20 +59,15 @@
 const canvas = document.getElementById('wheelCanvas');
 const ctx = canvas.getContext('2d');
 
-const cx = 200;
-const cy = 200;
-const radius = 190;
-
-let spinning = false;
-let angle = 0;
-let spinSpeed = 0;
+const cx = 200, cy = 200, radius = 190;
+let spinning = false, angle = 0, spinSpeed = 0;
 let centerText = '';
 
 const colors = ['#042a63', '#ffffff', '#000000'];
 const segments = 12;
 const arc = 2 * Math.PI / segments;
 
-/* ================== PERSISTENCE ================== */
+/* ================== STORAGE ================== */
 const monthId = {{ $month->id }};
 const storageKeyIndex = `spin_month_${monthId}_index`;
 const storageKeyRows  = `spin_month_${monthId}_rows`;
@@ -74,55 +75,25 @@ const storageKeyRows  = `spin_month_${monthId}_rows`;
 let winnersList = [];
 let currentIndex = parseInt(localStorage.getItem(storageKeyIndex)) || 0;
 let isAnimating = false;
+let hasShownShuffleMsg = localStorage.getItem('shuffle_msg_shown') === '1';
 
-/* ================= DRAW REAL WHEEL ================= */
+/* ================= DRAW WHEEL ================= */
 function drawWheel() {
-
-    // shadow
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.3)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetX = 3;
-    ctx.shadowOffsetY = 3;
-
     for (let i = 0; i < segments; i++) {
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.arc(
-            cx,
-            cy,
-            radius,
-            angle + i * arc,
-            angle + (i + 1) * arc
-        );
+        ctx.arc(cx, cy, radius, angle + i * arc, angle + (i + 1) * arc);
         ctx.closePath();
         ctx.fillStyle = colors[i % colors.length];
         ctx.fill();
-
-        ctx.strokeStyle = '#ccc';
-        ctx.lineWidth = 2;
         ctx.stroke();
     }
 
-    ctx.restore();
-
-    // outer ring
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // center hub
-    ctx.beginPath();
-    ctx.arc(cx, cy, 35, 0, Math.PI * 2);
-    ctx.fillStyle = '#666';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#222';
-    ctx.stroke();
-
-    // pointer
     ctx.fillStyle = '#e63946';
     ctx.beginPath();
     ctx.moveTo(cx, 5);
@@ -131,7 +102,6 @@ function drawWheel() {
     ctx.closePath();
     ctx.fill();
 
-    // winner overlay
     if (centerText) {
         ctx.beginPath();
         ctx.arc(cx, cy, 80, 0, Math.PI * 2);
@@ -146,74 +116,63 @@ function drawWheel() {
     }
 }
 
-/* ================= ANIMATION LOOP ================= */
+/* ================= ANIMATE ================= */
 function animate() {
     ctx.clearRect(0, 0, 400, 400);
-
-    if (spinning) {
-        angle += spinSpeed;
-    }
-
+    if (spinning) angle += spinSpeed;
     drawWheel();
     requestAnimationFrame(animate);
 }
 
-/* ================= FETCH WINNERS ================= */
+/* ================= FETCH ================= */
 async function fetchWinners() {
     const res = await fetch('/spin/{{ $month->id }}');
-    const data = await res.json();
-
-    if (data.error) {
-        alert(data.error);
-        return [];
-    }
-
-    return data.map(w => ({
-        position: w.position,
-        name: w.participant.name,
-        account: w.participant.phone
-    }));
+    return await res.json();
 }
 
-/* ================= RESTORE ON LOAD ================= */
-window.addEventListener('load', () => {
-    const savedRows = localStorage.getItem(storageKeyRows);
-    if (savedRows) {
-        document.getElementById('winners').innerHTML = savedRows;
-    }
-});
+/* ================= RESTORE TABLE ================= */
+window.onload = () => {
+    const saved = localStorage.getItem(storageKeyRows);
+    if (saved) document.getElementById('winners').innerHTML = saved;
+};
 
-/* ================= MANUAL SPIN ================= */
+/* ================= SPIN ================= */
 document.getElementById('spinBtn').onclick = async () => {
 
-    if (winnersList.length === 0) {
-        winnersList = await fetchWinners();
-    }
-
-    // ✅ Finished condition
-    if (currentIndex >= winnersList.length) {
-        alert('This month already spun');
-        return;
-    }
+    // ✅ Clear previous name ONLY when new spin starts
+    centerText = '';
 
     if (isAnimating) return;
     isAnimating = true;
 
-    const w = winnersList[currentIndex];
+    const shuffleMsg = document.getElementById('shuffleMsg');
 
-    const duration = currentIndex === 0 ? 5000 : 1000;
-    spinSpeed = currentIndex === 0 ? 0.25 : 0.55;
+    if (!hasShownShuffleMsg && winnersList.length === 0) {
+        shuffleMsg.style.display = 'block';
+    }
+
+    if (winnersList.length === 0) {
+        winnersList = await fetchWinners();
+        shuffleMsg.style.display = 'none';
+        hasShownShuffleMsg = true;
+        localStorage.setItem('shuffle_msg_shown', '1');
+    }
+
+    if (currentIndex >= winnersList.length) {
+        alert('This month already spun');
+        isAnimating = false;
+        return;
+    }
+
+    const w = winnersList[currentIndex];
     spinning = true;
+    spinSpeed = currentIndex === 0 ? 0.15 : 0.30;
 
     setTimeout(() => {
         spinning = false;
-        centerText = w.name;
+        centerText = w.participant.name;
 
-        confetti({
-            particleCount: 250,
-            spread: 120,
-            origin: { y: 0.6 }
-        });
+        confetti({ particleCount: 250, spread: 120 });
 
         const prize = currentIndex === 0 ? 'iPhone 17 Pro' : 'NOKIA';
 
@@ -221,45 +180,28 @@ document.getElementById('spinBtn').onclick = async () => {
         tbody.innerHTML += `
             <tr>
                 <td>${w.position}</td>
-                <td><strong>${w.name}</strong></td>
-                <td>${w.account}</td>
+                <td><strong>${w.participant.name}</strong></td>
+                <td>${w.participant.phone}</td>
                 <td><strong>${prize}</strong></td>
             </tr>
         `;
 
-        // ✅ SAVE PROGRESS
         localStorage.setItem(storageKeyRows, tbody.innerHTML);
-        localStorage.setItem(storageKeyIndex, currentIndex + 1);
+        localStorage.setItem(storageKeyIndex, ++currentIndex);
+        isAnimating = false;
 
-        setTimeout(() => {
-            centerText = '';
-            currentIndex++;
-            isAnimating = false;
-        }, 800);
-
-    }, duration);
+    }, currentIndex === 0 ? 15000 : 5000);
 };
 
-/* ================= FULL SCREEN ================= */
-const fullscreenBtn = document.getElementById('fullscreenBtn');
-
-fullscreenBtn.onclick = async () => {
+/* ================= FULLSCREEN ================= */
+document.getElementById('fullscreenBtn').onclick = async () => {
     if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
-        fullscreenBtn.innerText = 'Exit Full Screen';
     } else {
         await document.exitFullscreen();
-        fullscreenBtn.innerText = 'Full Screen';
     }
 };
-
-document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) {
-        fullscreenBtn.innerText = 'Full Screen';
-    }
-});
 
 animate();
 </script>
-
 @endsection
