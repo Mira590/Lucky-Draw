@@ -5,16 +5,6 @@
 
 <div class="row">
     <div class="col-md-6">
-        <div class="card p-3">
-            <h5>Upload Participants</h5>
-            <form method="POST" action="/participants/upload" enctype="multipart/form-data">
-                @csrf
-                <input type="hidden" name="month_id" value="{{ $month->id }}">
-                <input type="file" name="file" class="form-control mb-2">
-                <button class="btn btn-primary">Upload Excel</button>
-            </form>
-            <p class="mt-2">Total Participants: <b>{{ $month->participants_count }}</b></p>
-        </div>
         <img src="{{ asset('logo.JPG') }}" class="img-fluid" style="width:800px;height:400px;">
     </div>
 
@@ -34,6 +24,17 @@
             </div>
         </div>
     </div>
+</div>
+
+<div class="card p-3 mt-4">
+    <h5>Upload Participants</h5>
+    <form method="POST" action="/participants/upload" enctype="multipart/form-data">
+        @csrf
+        <input type="hidden" name="month_id" value="{{ $month->id }}">
+        <input type="file" name="file" class="form-control mb-2">
+        <button class="btn btn-primary">Upload Excel</button>
+    </form>
+    <p class="mt-2 mb-0">Total Participants: <b>{{ $month->participants_count }}</b></p>
 </div>
 
 <div class="card p-4 mt-4">
