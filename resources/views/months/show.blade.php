@@ -174,7 +174,9 @@ document.getElementById('spinBtn').onclick = async () => {
 
         confetti({ particleCount: 250, spread: 120 });
 
-        const prize = currentIndex === 0 ? 'iPhone 17 ProMax' : 'NOKIA';
+    const alHajWinnerIndex = winnersList.length >= 101 ? 100 : winnersList.length - 1;
+    const isAlHajWinner = currentIndex === alHajWinnerIndex;
+    const prize = isAlHajWinner ? 'AL-HAJ-Umrah 🕋' : 'Mobile Phone';
 
         const tbody = document.getElementById('winners');
         tbody.innerHTML += `
