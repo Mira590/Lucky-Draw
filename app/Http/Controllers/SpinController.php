@@ -22,7 +22,7 @@ public function spin($monthId)
         ], 409);
     }
 
-    $winnerLimit = 101;
+    $winnerLimit = 16;
 
     // Step 1: Get all phones with their ticket counts
     $phoneTickets = Participant::where('month_id', $monthId)
@@ -40,6 +40,12 @@ public function spin($monthId)
     if (empty($phoneTickets)) {
         return response()->json([
             'error' => 'No eligible participants left for this month.'
+        ], 422);
+    }
+
+    if (count($phoneTickets) < $winnerLimit) {
+        return response()->json([
+            'error' => 'At least 16 unique participants are required for this draw.'
         ], 422);
     }
 
